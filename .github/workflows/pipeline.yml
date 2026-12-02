@@ -1,0 +1,186 @@
+name: pipeline
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop]
+    tags: ['v*']
+  workflow_dispatch:
+
+concurrency:
+  group: pipeline-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  REPOSITORIO_IMAGEM: rafaelhaguenauer/cesta
+
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: requirements-dev.lock
+
+      - name: Instalar dependencias
+        run: |
+          pip install --only-binary :all: --no-binary django-allauth --require-hashes -r requirements-dev.lock
+
+      - name: Testes unitarios com cobertura
+        run: pytest --cov=. --cov-report=xml
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cobertura
+          path: coverage.xml
+
+  sonarcloud:
+    needs: testes
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: cobertura
+
+      - name: Analise SonarCloud com quality gate
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
+  sast:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Semgrep
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src semgrep/semgrep \
+            semgrep scan --config p/python --config p/django \
+            --metrics=off --severity ERROR --error
+
+      - name: Gitleaks
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Trivy dependencias
+        run: |
+          docker run --rm -v "$PWD:/src" aquasec/trivy:0.58.0 fs \
+            --scanners vuln --severity HIGH,CRITICAL /src
+          docker run --rm -v "$PWD:/src" aquasec/trivy:0.58.0 fs \
+            --scanners vuln --severity CRITICAL --exit-code 1 /src
+
+  build-imagem:
+    needs: [testes, sonarcloud, sast]
+    if: >-
+      always() && github.event_name == 'push' &&
+      needs.testes.result == 'success' && needs.sast.result == 'success' &&
+      contains(fromJSON('["success", "skipped"]'), needs.sonarcloud.result)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302
+        with:
+          images: ${{ env.REPOSITORIO_IMAGEM }}
+          tags: |
+            type=sha,format=long
+            type=ref,event=branch
+            type=semver,pattern={{version}}
+            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
+
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+
+      - name: Trivy imagem
+        run: |
+          docker run --rm aquasec/trivy:0.58.0 image \
+            --severity CRITICAL --exit-code 1 --ignore-unfixed \
+            ${{ env.REPOSITORIO_IMAGEM }}:sha-${{ github.sha }}
+
+  homologacao-dast:
+    needs: build-imagem
+    if: always() && needs.build-imagem.result == 'success'
+    runs-on: ubuntu-latest
+    environment:
+      name: homologacao
+      url: http://localhost:8000
+    env:
+      IMAGEM: rafaelhaguenauer/cesta:sha-${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Deploy em homologacao
+        run: |
+          cp .env.example .env
+          sed -i 's/^DEBUG=.*/DEBUG=False/' .env
+          docker compose pull app
+          docker compose up -d --no-build --wait --wait-timeout 180
+          curl -fsS http://localhost:8000/health/
+
+      - name: DAST com OWASP ZAP
+        uses: zaproxy/action-baseline@de8ad967d3548d44ef623df22cf95c3b0baf8b25
+        with:
+          target: http://localhost:8000
+          cmd_options: -I
+          allow_issue_writing: false
+          artifact_name: relatorio-zap
+
+      - name: Logs da aplicacao
+        if: always()
+        run: docker compose logs app
+
+  producao:
+    needs: homologacao-dast
+    if: always() && needs.homologacao-dast.result == 'success' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    environment:
+      name: producao
+      url: https://hub.docker.com/r/rafaelhaguenauer/cesta
+    env:
+      IMAGEM: rafaelhaguenauer/cesta:prod
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Promover imagem para producao
+        run: |
+          docker buildx imagetools create \
+            -t ${{ env.REPOSITORIO_IMAGEM }}:prod \
+            ${{ env.REPOSITORIO_IMAGEM }}:sha-${{ github.sha }}
+
+      - name: Deploy em producao
+        run: |
+          cp .env.example .env
+          sed -i 's/^DEBUG=.*/DEBUG=False/' .env
+          docker compose pull app
+          docker compose up -d --no-build --wait --wait-timeout 180
+          curl -fsS http://localhost:8000/health/

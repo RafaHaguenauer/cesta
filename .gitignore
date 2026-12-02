@@ -139,3 +139,19 @@ cython_debug/
 
 # VS Code
 .vscode/
+
+*.sav
+*.sqlite
+*.sqlite3
+staticfiles/
+media/
+.idea/
+.claude/
+.env.*
+!.env.example
+*.tfstate
+*.tfstate.*
+.terraform/
+*.tfplan
+infra/ansible/inventory/
+.vault_pass

@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: cesta-app
+  namespace: cesta
+spec:
+  selector:
+    app: cesta-app
+  ports:
+    - port: 80
+      targetPort: 8000

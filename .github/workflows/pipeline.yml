@@ -1,0 +1,79 @@
+name: pipeline
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop]
+    tags: ['v*']
+  workflow_dispatch:
+
+concurrency:
+  group: pipeline-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: requirements-dev.lock
+
+      - name: Instalar dependencias
+        run: |
+          pip install --only-binary :all: --no-binary django-allauth --require-hashes -r requirements-dev.lock
+
+      - name: Testes unitarios com cobertura
+        run: pytest --cov=. --cov-report=xml
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cobertura
+          path: coverage.xml
+
+  sonarcloud:
+    needs: testes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: cobertura
+
+      - name: Analise SonarCloud com quality gate
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
+  sast:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Semgrep
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src semgrep/semgrep \
+            semgrep scan --config p/python --config p/django \
+            --metrics=off --severity ERROR --error
+
+      - name: Gitleaks
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Trivy dependencias
+        run: |
+          docker run --rm -v "$PWD:/src" aquasec/trivy:0.58.0 fs \
+            --scanners vuln --severity HIGH,CRITICAL /src
+          docker run --rm -v "$PWD:/src" aquasec/trivy:0.58.0 fs \
+            --scanners vuln --severity CRITICAL --exit-code 1 /src

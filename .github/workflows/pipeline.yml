@@ -41,6 +41,7 @@ jobs:
 
   sonarcloud:
     needs: testes
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -83,7 +84,10 @@ jobs:
 
   build-imagem:
     needs: [testes, sonarcloud, sast]
-    if: github.event_name == 'push'
+    if: >-
+      always() && github.event_name == 'push' &&
+      needs.testes.result == 'success' && needs.sast.result == 'success' &&
+      contains(fromJSON('["success", "skipped"]'), needs.sonarcloud.result)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

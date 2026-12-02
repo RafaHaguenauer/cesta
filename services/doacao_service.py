@@ -83,7 +83,7 @@ class DoacaoService():
         DoacaoAgendada.objects.filter(
             dataAgendamento__range = [
                 datetime.now().date() - timedelta(60),
-                datetime.now().date() - timedelta(DoacaoService.ORG.diasEsperaAgendadas + 1)
+                datetime.now().date() - timedelta(ORG.diasEsperaAgendadas + 1)
             ],
             status = 'PEN'
         ).update(

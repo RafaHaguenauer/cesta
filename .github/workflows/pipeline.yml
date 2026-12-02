@@ -124,6 +124,7 @@ jobs:
 
   homologacao-dast:
     needs: build-imagem
+    if: always() && needs.build-imagem.result == 'success'
     runs-on: ubuntu-latest
     environment:
       name: homologacao
@@ -155,7 +156,7 @@ jobs:
 
   producao:
     needs: homologacao-dast
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: always() && needs.homologacao-dast.result == 'success' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     environment:
       name: producao

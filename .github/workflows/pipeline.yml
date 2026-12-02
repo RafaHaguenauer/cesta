@@ -25,7 +25,8 @@ jobs:
           cache-dependency-path: requirements-dev.lock
 
       - name: Instalar dependencias
-        run: pip install --only-binary :all: --require-hashes -r requirements-dev.lock
+        run: |
+          pip install --only-binary :all: --require-hashes -r requirements-dev.lock
 
       - name: Testes unitarios com cobertura
         run: pytest --cov=. --cov-report=xml

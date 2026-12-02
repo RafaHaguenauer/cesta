@@ -30,6 +30,20 @@ A aplicação fica em http://localhost:8000 e o banco é um PostgreSQL 16 com vo
 
 Imagem publicada: [rafaelhaguenauer/cesta](https://hub.docker.com/r/rafaelhaguenauer/cesta)
 
+## Kubernetes (minikube)
+
+```bash
+minikube start --cpus=4 --memory=4096
+minikube addons enable ingress
+minikube addons enable metrics-server
+kubectl apply -f k8s/00-namespace.yaml
+kubectl apply -f k8s/
+kubectl -n cesta get all,pvc,hpa,quota,limitrange
+```
+
+Manifestos em `k8s/`: Deployment com probes e 2 réplicas, Service, Ingress (`cesta.local`), ConfigMap, Secret, PostgreSQL como StatefulSet, Job de migração, HPA, ResourceQuota e LimitRange.
+Os valores de `k8s/04-secret.yaml` são de exemplo e devem ser trocados.
+
 ## Projeto original
 
 ### Sistema web para organizar as doações de alimentos em uma igreja

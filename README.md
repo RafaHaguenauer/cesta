@@ -17,6 +17,19 @@ Para desenvolvimento defina `DEBUG=True`. Sem `POSTGRES_HOST` definido a aplica�
 
 Healthcheck: `GET /health/`
 
+## Rodando com Docker
+
+```bash
+cp .env.example .env
+docker compose up -d --build
+docker compose ps
+docker compose exec app python manage.py createsuperuser
+```
+
+A aplicação fica em http://localhost:8000 e o banco é um PostgreSQL 16 com volume nomeado.
+
+Imagem publicada: [rafaelhaguenauer/cesta](https://hub.docker.com/r/rafaelhaguenauer/cesta)
+
 ## Projeto original
 
 ### Sistema web para organizar as doações de alimentos em uma igreja

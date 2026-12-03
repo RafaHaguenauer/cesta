@@ -48,7 +48,7 @@
   ansible.builtin.template:
     src: supervisor.conf.j2
     dest: /etc/supervisor/conf.d/cesta.conf
-    mode: "0644"
+    mode: "0640"
   notify: Atualizar supervisor
 
 - name: Iniciar supervisor

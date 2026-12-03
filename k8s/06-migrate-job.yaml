@@ -8,10 +8,20 @@ spec:
   template:
     spec:
       restartPolicy: OnFailure
+      automountServiceAccountToken: false
       containers:
         - name: migrate
           image: rafaelhaguenauer/cesta:1.1.0
           command: ["python", "manage.py", "migrate", "--noinput"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 192Mi
+              ephemeral-storage: 128Mi
+            limits:
+              cpu: 500m
+              memory: 384Mi
+              ephemeral-storage: 256Mi
           envFrom:
             - configMapRef:
                 name: cesta-config

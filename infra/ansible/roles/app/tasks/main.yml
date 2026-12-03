@@ -1,0 +1,69 @@
+- name: Baixar o codigo na versao publicada
+  ansible.builtin.git:
+    repo: "{{ app_repositorio }}"
+    dest: "{{ app_dir }}"
+    version: "{{ app_versao }}"
+    force: true
+  notify: Reiniciar aplicacao
+
+- name: Instalar setuptools no virtualenv
+  ansible.builtin.pip:
+    name: setuptools<81
+    virtualenv: "{{ app_dir }}/venv"
+    virtualenv_command: python3 -m venv
+
+- name: Instalar dependencias no virtualenv
+  ansible.builtin.pip:
+    requirements: "{{ app_dir }}/requirements.txt"
+    virtualenv: "{{ app_dir }}/venv"
+    virtualenv_command: python3 -m venv
+  register: dependencias
+  retries: 3
+  delay: 10
+  until: dependencias is succeeded
+  notify: Reiniciar aplicacao
+
+- name: Gerar arquivo de ambiente
+  ansible.builtin.template:
+    src: env.j2
+    dest: "{{ app_dir }}/.env"
+    mode: "0600"
+  notify: Reiniciar aplicacao
+
+- name: Aplicar migracoes
+  ansible.builtin.shell: set -a && . ./.env && venv/bin/python manage.py migrate --noinput
+  args:
+    chdir: "{{ app_dir }}"
+  register: migracoes
+  changed_when: "'No migrations to apply' not in migracoes.stdout"
+
+- name: Coletar arquivos estaticos
+  ansible.builtin.shell: set -a && . ./.env && venv/bin/python manage.py collectstatic --noinput
+  args:
+    chdir: "{{ app_dir }}"
+  register: estaticos
+  changed_when: estaticos.stdout is not search('^0 static files copied', multiline=True)
+
+- name: Configurar processo no supervisor
+  ansible.builtin.template:
+    src: supervisor.conf.j2
+    dest: /etc/supervisor/conf.d/cesta.conf
+    mode: "0644"
+  notify: Atualizar supervisor
+
+- name: Iniciar supervisor
+  ansible.builtin.command: supervisord -c /etc/supervisor/supervisord.conf
+  args:
+    creates: /var/run/supervisord.pid
+
+- name: Aplicar handlers pendentes
+  ansible.builtin.meta: flush_handlers
+
+- name: Aguardar aplicacao responder
+  ansible.builtin.uri:
+    url: "http://localhost:{{ app_porta }}/health/"
+    status_code: 200
+  register: saude
+  retries: 20
+  delay: 3
+  until: saude.status == 200

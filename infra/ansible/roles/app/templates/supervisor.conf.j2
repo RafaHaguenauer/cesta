@@ -1,0 +1,7 @@
+[program:cesta]
+directory={{ app_dir }}
+command=/bin/sh -c 'set -a && . ./.env && exec venv/bin/gunicorn website.wsgi:application --bind 0.0.0.0:{{ app_porta }} --workers 2'
+autostart=true
+autorestart=true
+stdout_logfile=/var/log/cesta.log
+redirect_stderr=true

@@ -1,0 +1,6 @@
+- name: Implantar o Cesta na instancia criada pelo Terraform
+  hosts: app
+  become: true
+  roles:
+    - base
+    - app

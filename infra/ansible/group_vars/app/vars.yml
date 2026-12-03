@@ -1,0 +1,7 @@
+app_repositorio: https://github.com/RafaHaguenauer/cesta.git
+app_versao: v2.0.0
+app_dir: /opt/cesta
+app_porta: 8000
+app_allowed_hosts: localhost,127.0.0.1
+app_secret_key: "{{ vault_secret_key }}"
+db_senha: "{{ vault_db_senha }}"

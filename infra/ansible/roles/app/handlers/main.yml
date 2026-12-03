@@ -1,0 +1,9 @@
+- name: Atualizar supervisor
+  ansible.builtin.command: supervisorctl update
+  changed_when: true
+
+- name: Reiniciar aplicacao
+  ansible.builtin.command: supervisorctl restart cesta
+  register: reinicio
+  changed_when: true
+  failed_when: reinicio.rc != 0 and 'no such process' not in reinicio.stdout

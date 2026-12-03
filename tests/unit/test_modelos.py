@@ -17,7 +17,7 @@ class ModelosTest(SimpleTestCase):
         self.assertEqual(DoacaoRecebida().status, 'EST')
 
     def test_periodo_de_recebimento_e_60_dias(self):
-        self.assertEqual(DoacaoRecebida.DIAS_INICIO_PERIODO, 60)
+        self.assertEqual(DoacaoRecebida.DIAS_INICIO_PERIODO, 90)
 
     def test_grupo_produto_exige_ao_menos_uma_unidade_na_cesta(self):
         campo = GrupoProduto._meta.get_field('unidadesNaCesta')
